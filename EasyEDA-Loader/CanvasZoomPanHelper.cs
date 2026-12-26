@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace EasyEDA_Loader
 {
@@ -16,8 +19,13 @@ namespace EasyEDA_Loader
         private readonly TranslateTransform _translateTransform = new TranslateTransform();
         private readonly TransformGroup _transformGroup = new TransformGroup();
 
-        public CanvasZoomPanHelper(Canvas canvas)
+        // Lines thinner than minimumLineWidth on screen are widened, so that large symbols stay readable when zoomed out.
+        private readonly double _minimumLineWidth;
+        private readonly Dictionary<Shape, double> _lineWidths = new Dictionary<Shape, double>();
+
+        public CanvasZoomPanHelper(Canvas canvas, double minimumLineWidth = 0)
         {
+            _minimumLineWidth = minimumLineWidth;
             _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
 
             _transformGroup.Children.Add(_scaleTransform);
@@ -84,6 +92,21 @@ namespace EasyEDA_Loader
             _scaleTransform.ScaleY = scale;
             _translateTransform.X = translateX;
             _translateTransform.Y = translateY;
+            UpdateLineWidths();
+        }
+
+        private void UpdateLineWidths()
+        {
+            if (_minimumLineWidth <= 0) return;
+            var shapes = _canvas.Children.OfType<Shape>().ToList();
+            foreach (var removed in _lineWidths.Keys.Except(shapes).ToList())
+                _lineWidths.Remove(removed);
+            foreach (var shape in shapes)
+            {
+                if (!_lineWidths.TryGetValue(shape, out double width))
+                    _lineWidths[shape] = width = shape.StrokeThickness;
+                shape.StrokeThickness = Math.Max(width, _minimumLineWidth / _scaleTransform.ScaleX);
+            }
         }
 
         private Rect CalculateCanvasBounds()
@@ -132,6 +155,7 @@ namespace EasyEDA_Loader
 
             _scaleTransform.ScaleX = newScale;
             _scaleTransform.ScaleY = newScale;
+            UpdateLineWidths();
 
             _translateTransform.X = transformedMouse.X - (mousePos.X * newScale);
             _translateTransform.Y = transformedMouse.Y - (mousePos.Y * newScale);

@@ -59,7 +59,8 @@ namespace EasyEDA_Loader
                 case "Document": return TLayerConstant.eMechanical16;
                 case "ComponentShapeLayer": return TLayerConstant.eMechanical9;
                 case "LeadShapeLayer": return TLayerConstant.eMechanical10;
-                case "ComponentMarkingLayer": return TLayerConstant.eMechanical11;
+                case "ComponentMarkingLayer": // Older name of the same EasyEDA layer (101).
+                case "ComponentPolarityLayer": return TLayerConstant.eMechanical11;
                 default: throw new LayerMapException($"Invalid layer {layer}");
             }
         }

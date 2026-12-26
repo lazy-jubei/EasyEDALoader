@@ -26,9 +26,28 @@ internal static class Program
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); checks++; }
+    private static void CheckPartDetails()
+    {
+        var part = new EasyedaApi.PartInfo {
+            Name = "RP2040", Part = "C2040", Manufacturer = "Raspberry Pi", Package = "LQFN-56(7x7)", Stock = 5, Price = "$1.0979 (1+)",
+            Info = new EasyedaApi.ProductInfo { Parameters = new Dictionary<string, string> {
+                ["Manufacturer"] = "Raspberry Pi (localized)", ["Datasheet"] = "https://example.com/rp2040.pdf",
+                ["JLCPCB Part Class"] = "Extended Part", ["RAM Size"] = "264KB" } }
+        };
+        var summary = PartDetails.GetSummary(part).ToDictionary(row => row.Key, row => row.Value);
+        Check(summary["Manufacturer"] == "Raspberry Pi" && summary["Package"] == "LQFN-56(7x7)" && summary["JLCPCB class"] == "Extended", "Part summary.");
+        Check(PartDetails.GetSpecifications(part).Single().Key == "RAM Size", "Summary fields were repeated in the specifications.");
+        Check(PartDetails.GetDatasheet(part)?.Host == "example.com", "Datasheet link.");
+        part.Info.Parameters["Datasheet"] = "file:///etc/passwd";
+        Check(PartDetails.GetDatasheet(part) == null, "Non-HTTP datasheet link accepted.");
+        Check(PartDetails.GetSummary(null).Count == 0 && PartDetails.GetSummary(new EasyedaApi.PartInfo()).Count == 0, "Missing part details.");
+    }
     private static async Task Run()
     {
         CheckOutputLayout();
+        CheckPartDetails();
+        var toAltiumLayer = typeof(EasyedaApi).Assembly.GetType("EasyEDA_Loader.EEPCB")!.GetMethod("EELayerToAltium", BindingFlags.Public | BindingFlags.Static)!;
+        Check(toAltiumLayer.Invoke(null, new object[] { "ComponentPolarityLayer" })!.Equals(toAltiumLayer.Invoke(null, new object[] { "ComponentMarkingLayer" })), "Renamed EasyEDA polarity layer.");
         Check(EasyedaApi.GetImageUri("https://images.example/part.png").AbsoluteUri == "https://images.example/part.png", "Absolute thumbnail URL was corrupted.");
         Check(EasyedaApi.GetImageUri("//images.example/part.png").Scheme == "https", "Protocol-relative thumbnail.");
         Check(EasyedaApi.GetImageUri("/part.png").AbsoluteUri == "https://image.lceda.cn/part.png", "Relative thumbnail.");

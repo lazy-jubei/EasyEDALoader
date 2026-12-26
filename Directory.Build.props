@@ -1,10 +1,14 @@
 <Project>
   <PropertyGroup>
+    <!-- CircuitMaker 2 is built on the same SDK generation as AD17. -->
+    <AltiumVersion Condition="'$(CircuitMaker)' == 'true'">17</AltiumVersion>
     <AltiumVersion Condition="'$(AltiumVersion)' == ''">26</AltiumVersion>
     <!-- Set this before the SDK imports so AD17 restore and WPF intermediates are isolated. -->
     <BaseIntermediateOutputPath Condition="'$(AltiumVersion)' == '17'">obj/ad17/</BaseIntermediateOutputPath>
     <BaseOutputPath Condition="'$(AltiumVersion)' == '17'">bin/ad17/</BaseOutputPath>
-    <!-- Exclude both targets' generated sources when switching between them. -->
+    <BaseIntermediateOutputPath Condition="'$(CircuitMaker)' == 'true'">obj/circuitmaker/</BaseIntermediateOutputPath>
+    <BaseOutputPath Condition="'$(CircuitMaker)' == 'true'">bin/circuitmaker/</BaseOutputPath>
+    <!-- Exclude all targets' generated sources when switching between them. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

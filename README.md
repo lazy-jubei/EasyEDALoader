@@ -27,6 +27,8 @@ AltiumEE/
 
 The folder uses the part name with an `-easy` suffix. If parts share a name, the additional folder includes its LCSC number. The loader reuses an existing complete pair when you import the same part again. Parts without a symbol or footprint are skipped with an error. The PCB library embeds the STEP model when EasyEDA provides one and it imports successfully.
 
+Select a search result to see its photo, symbol, footprint and details: manufacturer, package, LCSC stock and price, datasheet link and specifications.
+
 With **Place in schematic** enabled, the loader places the last successfully imported component in the active schematic. Clear the option to export the libraries by themselves. Set `EASYEDA_LIBRARY_DIR` to provide the initial output directory for the current process.
 
 ## Build
@@ -50,7 +52,7 @@ For macOS with Wine and PowerShell 7, run `./tools/build-macos.sh` and `pwsh -No
 
 Pass `-IncludeStandalone` to both `Build.ps1` and `Package.ps1` to include the optional standalone AD26 preview app.
 
-Build and test details are in the [AD26](AD26.md) and [AD17](AD17.md) notes.
+Build and test details are in the [AD26](AD26.md), [AD17](AD17.md) and [CircuitMaker](CircuitMaker.md) notes.
 
 ## Screenshots
 

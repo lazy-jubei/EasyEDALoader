@@ -215,6 +215,11 @@ namespace EasyEDA_Loader
             public string Part { get; set; }
             public string Description { get; set; }
             public ProductInfo Info { get; set; }
+            public string Manufacturer { get; set; }
+            public string Package { get; set; }
+            public long? Stock { get; set; }
+            public string Price { get; set; }
+            public string ImageUrl { get; set; }
             public bool HasSymbol { get; set; }
             public bool Has3d { get; set; }
             public bool HasFootprint { get; set; }
@@ -403,6 +408,11 @@ namespace EasyEDA_Loader
                         Part = partNumber,
                         Description = productInfo.Description,
                         Info = productInfo,
+                        Manufacturer = ReadString(product["manufacturer"]),
+                        Package = ReadString(product["package"]),
+                        Stock = long.TryParse(ReadString(product["stock"]), NumberStyles.Integer, CultureInfo.InvariantCulture, out long stock) ? stock : null,
+                        Price = ReadPrice(product["price"]),
+                        ImageUrl = ReadString(((product["image"] as JArray)?.FirstOrDefault() as JObject)?["224x224"]),
                         HasSymbol = HasValue(device?["symbol_info"]),
                         HasFootprint = HasValue(footprint),
                         Has3d = HasValue((footprint as JObject)?["model_3d"]),
@@ -420,6 +430,19 @@ namespace EasyEDA_Loader
                 throw;
             }
         }
+
+        // Rows of [quantity, price in US dollars, ...]: the first and the last price break.
+        internal static string ReadPrice(JToken token)
+        {
+            var breaks = (token as JArray)?.OfType<JArray>().Where(row => row.Count >= 2)
+                .Select(row => (Quantity: ReadString(row[0]), Price: ReadString(row[1])))
+                .Where(row => !string.IsNullOrWhiteSpace(row.Quantity) && !string.IsNullOrWhiteSpace(row.Price)).ToList();
+            if (breaks == null || breaks.Count == 0) return null;
+            string price = $"${breaks[0].Price} ({breaks[0].Quantity}+)";
+            var last = breaks[breaks.Count - 1];
+            return breaks.Count == 1 ? price : $"{price}, ${last.Price} ({last.Quantity}+)";
+        }
+
         private static Dictionary<string, string> ReadAttributes(JToken token)
         {
             var attributes = new Dictionary<string, string>();

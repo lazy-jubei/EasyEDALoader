@@ -11,7 +11,9 @@
     <PlatformTarget Condition="'$(AltiumVersion)' == '17'">x86</PlatformTarget>
     <PlatformTarget Condition="'$(AltiumVersion)' != '17'">x64</PlatformTarget>
     <DefineConstants Condition="'$(AltiumVersion)' == '17'">$(DefineConstants);ALTIUM17</DefineConstants>
+    <DefineConstants Condition="'$(CircuitMaker)' == 'true'">$(DefineConstants);CIRCUITMAKER</DefineConstants>
     <AltiumInstallDir Condition="'$(AltiumInstallDir)' == ''">$(ALTIUM_INSTALL_DIR)</AltiumInstallDir>
+    <AltiumInstallDir Condition="'$(AltiumInstallDir)' == '' and '$(CircuitMaker)' == 'true'">C:\Program Files (x86)\Altium\CM2</AltiumInstallDir>
     <AltiumInstallDir Condition="'$(AltiumInstallDir)' == '' and '$(AltiumVersion)' == '17'">C:\Program Files (x86)\Altium\AD17</AltiumInstallDir>
     <AltiumInstallDir Condition="'$(AltiumInstallDir)' == ''">C:\Program Files\Altium\AD26</AltiumInstallDir>
     <DevExpressVersion Condition="'$(DevExpressVersion)' == '' and '$(AltiumVersion)' == '17'">15.2</DevExpressVersion>
@@ -25,7 +27,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" Condition="'$(CircuitMaker)' != 'true'" />
+    <!-- CircuitMaker loads its own copy of this version. -->
+    <PackageReference Include="Newtonsoft.Json" Version="9.0.1" ExcludeAssets="runtime" Condition="'$(CircuitMaker)' == 'true'" />
+    <Compile Remove="JsonConverterCompat.cs" Condition="'$(CircuitMaker)' != 'true'" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" Condition="'$(AltiumVersion)' == '17'" />
     <Reference Include="System.Net.Http" Condition="'$(AltiumVersion)' == '17'" />
     <Reference Include="System.Numerics" Condition="'$(AltiumVersion)' == '17'" />
@@ -47,6 +52,31 @@
     <Reference Include="DevExpress.Xpf.Grid.v$(DevExpressVersion).Core"><HintPath>$(AltiumInstallDir)/System/DotNet/DevExpress.Wpf/DevExpress.Xpf.Grid.v$(DevExpressVersion).Core.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="DevExpress.Xpf.Grid.v$(DevExpressVersion)"><HintPath>$(AltiumInstallDir)/System/DotNet/DevExpress.Wpf/DevExpress.Xpf.Grid.v$(DevExpressVersion).dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
+
+  <!-- CircuitMaker's dialogs use its own controls. The same XAML is used for all builds; these are the replacements. -->
+  <ItemGroup Condition="'$(CircuitMaker)' == 'true'">
+    <Reference Include="Altium.Controls.Wpf"><HintPath>$(AltiumInstallDir)/System/Altium.Controls.Wpf.dll</HintPath><Private>false</Private></Reference>
+    <CircuitMakerXaml Include="DialogWindow.xaml;PartSearch/PartSearchWindow.xaml" />
+    <Page Remove="@(CircuitMakerXaml)" />
+    <!-- WPF names the resource after Link and looks it up under "xaml", so the two must agree. -->
+    <Page Include="$(IntermediateOutputPath)xaml/DialogWindow.xaml" Link="xaml/DialogWindow.xaml" />
+    <Page Include="$(IntermediateOutputPath)xaml/PartSearch/PartSearchWindow.xaml" Link="xaml/PartSearch/PartSearchWindow.xaml" />
+  </ItemGroup>
+  <Target Name="WriteCircuitMakerXaml" Condition="'$(CircuitMaker)' == 'true'" BeforeTargets="PrepareResources;MarkupCompilePass1;MarkupCompilePass2"
+          Inputs="%(CircuitMakerXaml.Identity);$(MSBuildProjectFullPath)" Outputs="$(IntermediateOutputPath)xaml/%(CircuitMakerXaml.Identity)">
+    <PropertyGroup>
+      <CmSource>%(CircuitMakerXaml.Identity)</CmSource>
+      <CmXaml>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(CmSource)'))</CmXaml>
+      <CmXaml>$(CmXaml.Replace('Altium', 'CircuitMaker'))</CmXaml>
+      <CmXaml>$(CmXaml.Replace('&lt;dx:SimpleButton ', '&lt;cm:Button ').Replace('&lt;dxe:CheckEdit ', '&lt;cm:CheckBox ').Replace('&lt;dxe:TextEdit ', '&lt;cm:TextBox '))</CmXaml>
+      <CmXaml>$(CmXaml.Replace('&lt;Button ', '&lt;cm:Button ').Replace('&lt;CheckBox ', '&lt;cm:CheckBox ').Replace('&lt;TextBox ', '&lt;cm:TextBox ').Replace('&lt;ComboBox ', '&lt;cm:ComboBox '))</CmXaml>
+      <CmXaml>$(CmXaml.Replace('&lt;TabControl ', '&lt;cm:TabControl ').Replace('&lt;/TabControl>', '&lt;/cm:TabControl>'))</CmXaml>
+      <CmXaml>$(CmXaml.Replace('TargetType=&quot;Button&quot;', 'TargetType=&quot;cm:Button&quot; BasedOn=&quot;{StaticResource {x:Type cm:Button}}&quot;').Replace('TargetType=&quot;DataGrid&quot;', 'TargetType=&quot;DataGrid&quot; BasedOn=&quot;{StaticResource {x:Type DataGrid}}&quot;'))</CmXaml>
+      <CmXaml>$(CmXaml.Replace('SystemColors.WindowTextBrushKey', 'cmr:ResourceKeys.PanelForegroundKey').Replace('SystemColors.WindowBrushKey', 'cmr:ResourceKeys.PanelBackgroundKey').Replace('SystemColors.ControlDarkBrushKey', 'cmr:ResourceKeys.PanelBorderBrushActiveKey'))</CmXaml>
+      <CmXaml>$(CmXaml.Replace('xmlns:x=', 'xmlns:cm=&quot;clr-namespace:Altium.Controls.Wpf;assembly=Altium.Controls.Wpf&quot; xmlns:cmr=&quot;clr-namespace:Altium.Controls.Wpf.Resources;assembly=Altium.Controls.Wpf&quot; xmlns:x='))</CmXaml>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)xaml/$(CmSource)" Lines="$([MSBuild]::Escape($(CmXaml)))" Overwrite="true" />
+  </Target>
 
   <Target Name="ValidateAltiumSdk" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(AltiumVersion)' != '17' and '$(AltiumVersion)' != '26'" Text="AltiumVersion must be 17 or 26." />

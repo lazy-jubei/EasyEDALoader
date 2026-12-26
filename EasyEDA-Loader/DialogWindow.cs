@@ -67,7 +67,7 @@ namespace EasyEDA_Loader
                     _footprintHelper.FitToBoundingBox();
             };
 
-            _symbolHelper = new CanvasZoomPanHelper(symbolCanvas);
+            _symbolHelper = new CanvasZoomPanHelper(symbolCanvas, minimumLineWidth: 1.25);
             symbolCanvasView.ScrollChanged += (s, e) =>
             {
                 if (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0)
@@ -83,7 +83,10 @@ namespace EasyEDA_Loader
 
         private void ApplyAltiumTheme()
         {
-#if ALTIUM17
+#if CIRCUITMAKER
+            mainGrid.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty,
+                Altium.Controls.Wpf.Resources.ResourceKeys.PanelBackgroundKey);
+#elif ALTIUM17
             // AD17's WPF libraries do not include the newer WinForms skin API.
             mainGrid.Background = SystemColors.WindowBrush;
             ApplyColorToTextBlocks(mainGrid, SystemColors.WindowTextBrush);
@@ -169,11 +172,62 @@ namespace EasyEDA_Loader
             }
         }
 
+        private void ShowDetails(EasyedaApi.PartInfo part)
+        {
+            detailsGrid.Children.Clear();
+            detailsGrid.RowDefinitions.Clear();
+            previewTitle.Text = string.IsNullOrWhiteSpace(part?.Name) ? "Preview" : part.Name;
+
+            void AddRow(string name, System.Windows.Documents.Inline value)
+            {
+                int row = detailsGrid.RowDefinitions.Count;
+                detailsGrid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+                var label = new System.Windows.Controls.TextBlock { Text = name, Opacity = 0.7 };
+                var text = new System.Windows.Controls.TextBlock(value);
+                System.Windows.Controls.Grid.SetColumn(text, 1);
+                foreach (var block in new[] { label, text })
+                {
+                    block.TextWrapping = TextWrapping.Wrap;
+                    block.Margin = new Thickness(0, 0, 8, 4);
+                    System.Windows.Controls.Grid.SetRow(block, row);
+                    detailsGrid.Children.Add(block);
+                }
+            }
+
+            foreach (var detail in PartDetails.GetSummary(part))
+                AddRow(detail.Key, new System.Windows.Documents.Run(detail.Value));
+
+            if (PartDetails.GetDatasheet(part) is Uri datasheet)
+            {
+                var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("Open in browser"))
+                {
+                    Foreground = new SolidColorBrush(Color.FromRgb(74, 158, 219)),
+                    ToolTip = datasheet.AbsoluteUri
+                };
+                link.Click += (s, e) =>
+                {
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(datasheet.AbsoluteUri) { UseShellExecute = true }); }
+                    catch (Exception ex) { RuntimeDiagnostics.Error("Open datasheet", ex); }
+                };
+                AddRow("Datasheet", link);
+            }
+
+            foreach (var specification in PartDetails.GetSpecifications(part))
+                AddRow(specification.Key, new System.Windows.Documents.Run(specification.Value));
+        }
+
+        private void ShowThumbnail(BitmapSource thumbnail)
+        {
+            thumbnailImage.Source = thumbnail;
+            thumbnailViewbox.Visibility = thumbnail == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         private async Task LoadPreviewAsync(PartInfoViewModel partViewModel, CancellationToken cancellationToken)
         {
             try
             {
-                thumbnailImage.Source = null;
+                ShowDetails(partViewModel.PartInfo);
+                ShowThumbnail(null);
                 symbolCanvas.Children.Clear();
                 footprintCanvas.Children.Clear();
                 _currentComponent = null;
@@ -226,18 +280,21 @@ namespace EasyEDA_Loader
                         }, DispatcherPriority.Loaded);
                     }
 
-                    if (!string.IsNullOrEmpty(_currentComponent.Thumb))
+                    // The thumbnail server refuses some requests, so prefer the photo from the search result.
+                    string photo = partViewModel.PartInfo.ImageUrl;
+                    if (string.IsNullOrEmpty(photo)) photo = _currentComponent.Thumb;
+                    if (!string.IsNullOrEmpty(photo))
                     {
                         try
                         {
-                            var thumbnail = await Api.LoadPngAsync(_currentComponent.Thumb, cancellationToken);
+                            var thumbnail = await Api.LoadPngAsync(photo, cancellationToken);
                             
                             if (cancellationToken.IsCancellationRequested)
                                 return;
 
                             if (thumbnail != null)
                             {
-                                thumbnailImage.Source = thumbnail;
+                                ShowThumbnail(thumbnail);
                                 thumbnailImage.MaxWidth = thumbnail.Width;
                                 thumbnailImage.MaxHeight = thumbnail.Height;
                             }
@@ -261,7 +318,8 @@ namespace EasyEDA_Loader
 
         private void ClearPreview()
         {
-            thumbnailImage.Source = null;
+            ShowDetails(null);
+            ShowThumbnail(null);
             symbolCanvas.Children.Clear();
             footprintCanvas.Children.Clear();
             _currentComponent = null;
